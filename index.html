@@ -1,0 +1,240 @@
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>test</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: linear-gradient(145deg, #0f0c29, #302b63, #24243e);
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      color: white;
+      overflow: hidden;
+    }
+
+    #gameContainer {
+      background: #1e1e2f;
+      border-radius: 20px;
+      box-shadow: 0 0 30px rgba(0,255,255,0.4);
+      padding: 25px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    canvas {
+      background: #0c0c15;
+      border-radius: 12px;
+      box-shadow: 0 0 20px #00ffff88;
+      margin-bottom: 20px;
+    }
+
+    #scoreBoard {
+      font-size: 24px;
+      font-weight: bold;
+      padding: 8px 20px;
+      background: rgba(0, 255, 255, 0.1);
+      border: 2px solid #00ffff;
+      border-radius: 14px;
+      box-shadow: 0 0 10px #00ffff;
+      user-select: none;
+      width: 160px;
+      text-align: center;
+      letter-spacing: 1.2px;
+    }
+  </style>
+</head>
+<body>
+
+<div id="gameContainer">
+  <canvas id="gameCanvas" width="800" height="500"></canvas>
+  <div id="scoreBoard">Score: 0</div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+let player = {
+  x: 100,
+  y: canvas.height - 60,
+  width: 40,
+  height: 40,
+  color: 'cyan',
+  vy: 0,
+  onGround: true
+};
+
+let bullets = [];
+let targets = [];
+let keys = {};
+let score = 0;
+let isRapidFire = true;
+let lastFire = 0;
+let slowed = false;
+let gameOver = false;
+
+const gravity = 0.8;
+const bulletSpeed = 8;
+const targetSpeed = 2;
+const jumpStrength = -15;
+
+document.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+
+  if (e.code === 'Space' && player.onGround && !gameOver) {
+    player.vy = jumpStrength;
+    player.onGround = false;
+  }
+
+  if (e.code === 'KeyR' && gameOver) {
+    resetGame();
+  }
+});
+
+document.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+});
+
+document.addEventListener('mousedown', (e) => {
+  if (gameOver) return;
+
+  const now = Date.now();
+
+  if (e.ctrlKey && !slowed) {
+    slowed = true;
+    setTimeout(() => slowed = false, 5000);
+  }
+
+  isRapidFire = !e.shiftKey;
+
+  if (isRapidFire || (!isRapidFire && now - lastFire > 500)) {
+    fireBullet();
+    lastFire = now;
+  }
+});
+
+canvas.addEventListener('click', () => {
+  if (gameOver) resetGame();
+});
+
+function fireBullet() {
+  bullets.push({
+    x: player.x + player.width / 2 - 2.5,
+    y: player.y,
+    width: 5,
+    height: 12,
+    color: 'yellow'
+  });
+}
+
+function spawnTarget() {
+  const padding = 30;
+  targets.push({
+    x: padding + Math.random() * (canvas.width - 2 * padding),
+    y: -40,
+    width: 30,
+    height: 30,
+    color: 'red'
+  });
+}
+
+function update() {
+  if (gameOver) return;
+
+  player.vy += gravity;
+  player.y += player.vy;
+
+  if (keys['ArrowLeft']) player.x -= 5;
+  if (keys['ArrowRight']) player.x += 5;
+
+  player.x = Math.max(0, Math.min(canvas.width - player.width, player.x));
+  if (player.y + player.height >= canvas.height) {
+    player.y = canvas.height - player.height;
+    player.vy = 0;
+    player.onGround = true;
+  }
+
+  bullets = bullets.filter(b => b.y + b.height > 0);
+  bullets.forEach(b => b.y -= bulletSpeed);
+
+  targets.forEach(t => t.y += slowed ? 0.5 : targetSpeed);
+
+  bullets.forEach((b, bi) => {
+    targets.forEach((t, ti) => {
+      if (
+        b.x < t.x + t.width &&
+        b.x + b.width > t.x &&
+        b.y < t.y + t.height &&
+        b.y + b.height > t.y
+      ) {
+        targets.splice(ti, 1);
+        bullets.splice(bi, 1);
+        score++;
+        document.getElementById('scoreBoard').innerText = `Score: ${score}`;
+      }
+    });
+  });
+
+  targets.forEach(t => {
+    if (t.y + t.height >= canvas.height) {
+      gameOver = true;
+    }
+  });
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  ctx.fillStyle = player.color;
+  ctx.fillRect(player.x, player.y, player.width, player.height);
+
+  bullets.forEach(b => {
+    ctx.fillStyle = b.color;
+    ctx.fillRect(b.x, b.y, b.width, b.height);
+  });
+
+  targets.forEach(t => {
+    ctx.fillStyle = t.color;
+    ctx.fillRect(t.x, t.y, t.width, t.height);
+  });
+
+  if (gameOver) {
+    ctx.fillStyle = "white";
+    ctx.font = "48px 'Segoe UI'";
+    ctx.textAlign = "center";
+    ctx.fillText("Game Over", canvas.width / 2, canvas.height / 2 - 30);
+    ctx.font = "22px 'Segoe UI'";
+    ctx.fillText("Click or Press R to Restart", canvas.width / 2, canvas.height / 2 + 20);
+  }
+}
+
+function gameLoop() {
+  update();
+  draw();
+  if (!gameOver) requestAnimationFrame(gameLoop);
+}
+
+function resetGame() {
+  player.x = 100;
+  player.y = canvas.height - 60;
+  bullets = [];
+  targets = [];
+  score = 0;
+  gameOver = false;
+  document.getElementById('scoreBoard').innerText = `Score: ${score}`;
+  gameLoop();
+}
+
+setInterval(() => {
+  if (!gameOver) spawnTarget();
+}, 1000);
+
+gameLoop();
+</script>
+
+</body>
+</html>
